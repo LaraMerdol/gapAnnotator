@@ -3,6 +3,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app.py .
+COPY components components
 COPY .streamlit .streamlit
 # Mount a volume here so input/annotations survive container restarts
 VOLUME /app/data

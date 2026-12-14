@@ -1,0 +1,596 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1f2328; --muted: #656d76; --line: #d0d7de; --card: #f6f8fa;
+    --primary: #ff4b4b; --focus: #0969da;
+    --r: #1d4ed8; --r-bg: #dbeafe; --c: #92400e; --c-bg: #fef3c7;
+    --b: #334155; --b-bg: #e2e8f0; --o: #6d28d9; --o-bg: #ede9fe;
+    --warn: #b91c1c; --warn-bg: #fee2e2; --disc: #15803d; --disc-bg: rgba(22,163,74,0.08);
+  }
+  body.dark {
+    --bg: #0e1117; --fg: #e6edf3; --muted: #9aa4af; --line: #30363d; --card: #161b22;
+    --r: #93c5fd; --r-bg: rgba(59,130,246,0.22); --c: #fcd34d; --c-bg: rgba(245,158,11,0.20);
+    --b: #cbd5e1; --b-bg: rgba(148,163,184,0.22); --o: #c4b5fd; --o-bg: rgba(139,92,246,0.22);
+    --warn: #fca5a5; --warn-bg: rgba(239,68,68,0.18); --disc: #4ade80; --disc-bg: rgba(34,197,94,0.10);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 14px/1.45 "Source Sans Pro", system-ui, -apple-system, Segoe UI, sans-serif; }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 6px 0 10px;
+         border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+  .bar .title { font-weight: 600; margin-right: auto; }
+  .btn { border: 1px solid var(--line); background: var(--card); border-radius: 6px;
+         padding: 4px 12px; cursor: pointer; }
+  .btn:hover { border-color: var(--focus); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+  .btn.primary:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.small { padding: 1px 8px; font-size: 12px; }
+  .dirty { color: var(--warn); font-size: 13px; }
+  .clean { color: var(--muted); font-size: 13px; }
+
+  .layout { display: grid; grid-template-columns: 250px 1fr; gap: 14px; align-items: start; }
+  .palette { position: sticky; top: 0; border: 1px solid var(--line); border-radius: 8px;
+             padding: 8px; background: var(--card); max-height: 900px; overflow: auto; }
+  .palette.trash { outline: 2px dashed var(--warn); background: var(--warn-bg); }
+  .palette input { width: 100%; padding: 4px 8px; border: 1px solid var(--line);
+                   border-radius: 6px; background: var(--bg); margin-bottom: 6px; }
+  .palette h4 { margin: 8px 0 4px; font-size: 12px; text-transform: uppercase;
+                letter-spacing: .04em; color: var(--muted); }
+  .palette .chip { display: flex; margin: 3px 0; cursor: grab; }
+  .palette .chip.custom::after { content: "new"; margin-left: auto; font: 600 9px/1 system-ui, sans-serif;
+                    text-transform: uppercase; opacity: .7; }
+  .palette .hint { font-size: 12px; color: var(--muted); margin: 2px 0 6px; }
+
+  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px;
+          border-radius: 999px; font: 600 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+          border: 1px solid transparent; user-select: none; white-space: nowrap; cursor: grab; }
+  .chip.R { background: var(--r-bg); color: var(--r); }
+  .chip.C { background: var(--c-bg); color: var(--c); }
+  .chip.B { background: var(--b-bg); color: var(--b); }
+  .chip.O { background: var(--o-bg); color: var(--o); }
+  .chip.mismatch { border-color: var(--warn); }
+  .chip.unknown { border-style: dashed; border-color: var(--warn); }
+  .chip .x { cursor: pointer; opacity: .55; font-weight: 700; padding-left: 2px; }
+  .chip .x:hover { opacity: 1; }
+  .chip.dragging { opacity: .35; }
+
+  .steps { display: flex; flex-direction: column; gap: 8px; }
+  .step { border: 1px solid var(--line); border-radius: 8px; background: var(--bg);
+          display: grid; grid-template-columns: 22px 34px 1fr; gap: 0 8px; padding: 8px 8px 8px 4px; }
+  .step.active { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+  .step.disc { border-left: 5px solid var(--disc); background: var(--disc-bg); }
+  .step.drop-before { box-shadow: 0 -3px 0 0 var(--focus); }
+  .step.drop-after { box-shadow: 0 3px 0 0 var(--focus); }
+  .handle { cursor: grab; color: var(--muted); font-size: 16px; text-align: center; padding-top: 4px; user-select: none; }
+  .num { font-weight: 700; color: var(--muted); padding-top: 4px; }
+  .head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .head select { border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; background: var(--bg); }
+  .head select.actor-reviewer { color: var(--r); font-weight: 600; }
+  .head select.actor-pr_author { color: var(--c); font-weight: 600; }
+  .head select.actor-bot { color: var(--b); font-weight: 600; }
+  .head label { font-size: 13px; color: var(--muted); display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
+  .head .spacer { flex: 1; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; min-height: 34px; margin-top: 6px; padding: 5px;
+           border: 1px dashed var(--line); border-radius: 6px; align-items: center; }
+  .chips.over { border-color: var(--focus); background: rgba(9,105,218,0.06); }
+  .chips .empty { color: var(--muted); font-size: 12px; }
+  .ins { width: 3px; align-self: stretch; background: var(--focus); border-radius: 2px; }
+  .cmt { margin-top: 6px; font-size: 13px; }
+  .snote { width: 100%; margin-top: 6px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px;
+           background: var(--bg); font-size: 13px; }
+  .live { color: var(--muted); font-size: 13px; }
+  .cmt .meta { color: var(--muted); }
+  .cmt .meta a { color: var(--focus); }
+  .cmt .body { white-space: pre-wrap; word-break: break-word; margin-top: 3px; padding: 6px 8px;
+               background: var(--card); border-radius: 6px; max-height: 4.6em; overflow: hidden; cursor: pointer; position: relative; }
+  .cmt .body.open { max-height: none; }
+  .cmt .body:not(.open)::after { content: "… click to expand"; position: absolute; right: 6px; bottom: 2px;
+               background: var(--card); color: var(--muted); font-size: 11px; padding-left: 6px; }
+  .tag { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 4px; margin-left: 4px;
+         background: var(--b-bg); color: var(--b); }
+  .tag.ev { background: var(--c-bg); color: var(--c); }
+  .tag.mis { background: var(--warn-bg); color: var(--warn); }
+  .tag.q { background: var(--o-bg); color: var(--o); }
+
+  .newstep { border: 2px dashed var(--line); border-radius: 8px; padding: 12px; text-align: center;
+             color: var(--muted); }
+  .newstep.over { border-color: var(--focus); color: var(--focus); }
+  .unused { margin-top: 10px; border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+  .unused h4 { margin: 0 0 6px; font-size: 13px; }
+  .unused .row { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; font-size: 13px;
+                 border-top: 1px solid var(--line); }
+  .unused .row:first-of-type { border-top: 0; }
+  .unused .snip { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .fields label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 2px; }
+  .fields input, .fields select, .fields textarea { width: 100%; border: 1px solid var(--line);
+         border-radius: 6px; padding: 4px 8px; background: var(--bg); }
+  .fields .full { grid-column: 1 / -1; }
+  .seq { margin-top: 10px; font: 12px/1.6 ui-monospace, Menlo, monospace; color: var(--muted);
+         background: var(--card); border-radius: 6px; padding: 6px 8px; word-break: break-word; }
+  .warns { margin-top: 8px; font-size: 13px; color: var(--warn); }
+  .warns div::before { content: "⚠ "; }
+</style>
+</head>
+<body>
+<div id="app"><div style="color:#888;padding:8px">Loading flow editor…</div></div>
+<script>
+(function () {
+  "use strict";
+  // ---- minimal Streamlit component protocol (no build step needed)
+  function send(type, extra) {
+    window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: type }, extra), "*");
+  }
+  function setHeight() { send("streamlit:setFrameHeight", { height: document.body.scrollHeight + 8 }); }
+  function setValue(v) { send("streamlit:setComponentValue", { value: v, dataType: "json" }); }
+
+  var A = null;            // args from Python
+  var S = null;            // editable state
+  var loaded = null;       // version string the state was loaded from
+  var dirty = false;
+  var drag = null;         // {kind:'palette',code} | {kind:'chip',row,i} | {kind:'row',row}
+  var active = 0;          // row that palette clicks add to
+  var open = {};           // expanded comment bodies, by comment id
+  var query = "";
+  var initial = null;      // state as loaded (live mode: undo target and dirty baseline)
+  var cbSig = "";          // codebook signature, to re-render when the team adds actions
+  var timer = null;
+
+  var esc = function (s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  };
+  var clone = function (o) { return JSON.parse(JSON.stringify(o)); };
+  function cls(code) {
+    if (code === "BOT_COMMENT") return "B";
+    if (/_OTHER$/.test(code)) return "O";
+    var info = A && A.codebook[code];
+    if (info && info.group === "Other") return "O";
+    return code.charAt(0) === "R" ? "R" : "C";
+  }
+  function actorFor(code) {
+    if (code === "BOT_COMMENT") return "bot";
+    return code.charAt(0) === "R" ? "reviewer" : "pr_author";
+  }
+  function mismatch(code, actor) {
+    var info = A.codebook[code];
+    if (!info || (info.group === "Other" && code !== "BOT_COMMENT")) return false;
+    return actorFor(code) !== actor;
+  }
+  function commentById(id) {
+    for (var i = 0; i < A.comments.length; i++) if (A.comments[i].id === String(id)) return A.comments[i];
+    return null;
+  }
+  function isLive() { return !!(A && A.live); }
+  function showDisc() { return !A || A.show_discovery !== false; }
+  function markDirty() { dirty = true; renderBar(); renderSeq(); }
+  function emit() {   // live mode: send the draft to Python (debounced)
+    if (!isLive()) return;
+    dirty = JSON.stringify(S.flow) !== JSON.stringify(initial.flow);
+    renderBar();
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      setValue({
+        nonce: Date.now() + ":" + Math.random(), thread_id: A.thread_id, base_version: A.version,
+        flow: S.flow.map(function (s) {
+          return { comment_id: String(s.comment_id || ""), actor: s.actor, actions: s.actions.slice(), note: s.note || "" };
+        })
+      });
+    }, 350);
+  }
+
+  // ---- render
+  function chipHtml(code, row, i) {
+    var info = A.codebook[code];
+    var actor = S.flow[row] ? S.flow[row].actor : null;
+    var c = "chip " + cls(code) + (info ? "" : " unknown") + (actor && mismatch(code, actor) ? " mismatch" : "");
+    var title = info ? code + ": " + info.meaning : code + " (not in codebook)";
+    if (actor && mismatch(code, actor)) title += "\n⚠ code does not match the step's actor";
+    return '<span class="' + c + '" draggable="true" data-row="' + row + '" data-i="' + i + '" title="' + esc(title) + '">'
+      + esc(code) + '<span class="x" data-del="' + row + ':' + i + '">×</span></span>';
+  }
+
+  function paletteHtml() {
+    var groups = {};
+    Object.keys(A.codebook).forEach(function (code) {
+      var g = A.codebook[code].group;
+      (groups[g] = groups[g] || []).push(code);
+    });
+    var h = '<input id="q" placeholder="Search actions…" value="' + esc(query) + '">'
+      + '<div class="hint">Drag onto a step, or click to add to the highlighted step. Drag a chip back here to remove it.</div>';
+    Object.keys(groups).forEach(function (g) {
+      h += '<h4>' + esc(g) + '</h4>';
+      groups[g].forEach(function (code) {
+        var info = A.codebook[code];
+        h += '<span class="chip ' + cls(code) + ' pal' + (info.custom ? " custom" : "") + '" draggable="true" data-code="'
+          + code + '" title="' + esc(info.meaning + (info.custom ? "\n(team-added by " + (info.created_by || "?") + ")" : ""))
+          + '">' + esc(code) + '</span>';
+      });
+    });
+    return h;
+  }
+
+  function commentHtml(st) {
+    var c = commentById(st.comment_id);
+    if (!st.comment_id) return '<div class="cmt meta">No comment linked to this step.</div>';
+    if (!c) return '<div class="cmt"><span class="meta">Comment ' + esc(st.comment_id) + ' not found in the thread data.</span></div>';
+    var tags = (c.tags || []).map(function (t) {
+      var k = /evidence/.test(t) ? "ev" : /misunderstanding/.test(t) ? "mis" : /question|answer/.test(t) ? "q" : "";
+      return '<span class="tag ' + k + '">' + esc(t) + '</span>';
+    }).join("");
+    return '<div class="cmt"><div class="meta"><b>' + esc(c.author) + '</b> (' + esc(c.role || "?") + ') · '
+      + esc((c.created_at || "").slice(0, 16).replace("T", " "))
+      + (c.url ? ' · <a href="' + esc(c.url) + '" target="_blank" rel="noopener">GitHub ↗</a>' : "") + tags + '</div>'
+      + '<div class="body' + (open[c.id] ? " open" : "") + '" data-open="' + esc(c.id) + '">' + esc(c.body) + '</div></div>';
+  }
+
+  function commentOptions(sel) {
+    var seen = false;
+    var h = '<option value="">— no comment —</option>';
+    A.comments.forEach(function (c) {
+      var s = c.id === String(sel);
+      seen = seen || s;
+      h += '<option value="' + esc(c.id) + '"' + (s ? " selected" : "") + '>c' + c.n + ' · ' + esc(c.author)
+        + ' · ' + esc((c.created_at || "").slice(0, 10)) + '</option>';
+    });
+    if (sel && !seen) h += '<option value="' + esc(sel) + '" selected>' + esc(sel) + ' (not in thread)</option>';
+    return h;
+  }
+
+  function stepsHtml() {
+    var h = "";
+    S.flow.forEach(function (st, r) {
+      var isDisc = showDisc() && st.comment_id && String(st.comment_id) === String(S.discovery_comment_id);
+      h += '<div class="step' + (r === active ? " active" : "") + (isDisc ? " disc" : "") + '" data-step="' + r + '">'
+        + '<div class="handle" draggable="true" data-handle="' + r + '" title="Drag to reorder">⠿</div>'
+        + '<div class="num">' + (r + 1) + '</div><div>'
+        + '<div class="head">'
+        + '<select data-actor="' + r + '" class="actor-' + esc(st.actor) + '">'
+        + A.actors.map(function (a) { return '<option' + (a === st.actor ? " selected" : "") + '>' + a + '</option>'; }).join("")
+        + '</select>'
+        + '<select data-cid="' + r + '">' + commentOptions(st.comment_id) + '</select>'
+        + (showDisc() ? '<label title="First comment where the gap / misunderstanding becomes visible"><input type="radio" name="disc" data-disc="' + r + '"'
+        + (isDisc ? " checked" : "") + (st.comment_id ? "" : " disabled") + '> discovery</label>' : "")
+        + '<span class="spacer"></span>'
+        + '<button class="btn small" data-up="' + r + '" title="Move up"' + (r === 0 ? " disabled" : "") + '>↑</button>'
+        + '<button class="btn small" data-down="' + r + '" title="Move down"' + (r === S.flow.length - 1 ? " disabled" : "") + '>↓</button>'
+        + '<button class="btn small" data-rm="' + r + '" title="Delete step">🗑</button>'
+        + '</div>'
+        + '<div class="chips" data-chips="' + r + '">'
+        + (st.actions.length ? st.actions.map(function (c, i) { return chipHtml(c, r, i); }).join("")
+            : '<span class="empty">Drop actions here</span>')
+        + '</div>'
+        + (A.step_notes ? '<input class="snote" data-note="' + r + '" placeholder="Step note (optional)" value="' + esc(st.note || "") + '">' : "")
+        + commentHtml(st) + '</div></div>';
+    });
+    h += '<div class="newstep" id="newstep">Drop an action here to start a new step · '
+      + '<button class="btn small" id="addstep">+ Empty step</button></div>';
+    return h;
+  }
+
+  function unusedHtml() {
+    var used = {};
+    S.flow.forEach(function (s) { if (s.comment_id) used[String(s.comment_id)] = 1; });
+    var rest = A.comments.filter(function (c) { return !used[c.id]; });
+    if (!rest.length) return "";
+    return '<div class="unused"><h4>Comments not in the flow (' + rest.length + ')</h4>'
+      + rest.map(function (c) {
+        return '<div class="row"><button class="btn small" data-addc="' + esc(c.id) + '">+ step</button>'
+          + '<b>c' + c.n + '</b> ' + esc(c.author) + ' <span class="snip">' + esc((c.body || "").slice(0, 160)) + '</span></div>';
+      }).join("") + '</div>';
+  }
+
+  function fieldsHtml() {
+    return '<div class="fields">'
+      + '<div><label>l1_tentative</label><input id="l1" list="l1opts" value="' + esc(S.l1_tentative) + '">'
+      + '<datalist id="l1opts">' + A.l1_options.map(function (o) { return '<option value="' + esc(o) + '">'; }).join("") + '</datalist></div>'
+      + '<div><label>change_made (final outcome)</label><select id="cm">'
+      + A.change_options.map(function (o) {
+        return '<option value="' + esc(o) + '"' + (o === (S.change_made || "") ? " selected" : "") + '>' + (o || "— not set —") + '</option>';
+      }).join("") + '</select></div>'
+      + '<div class="full"><label>Note</label><textarea id="note" rows="2">' + esc(S.note) + '</textarea></div>'
+      + '</div><div class="seq" id="seq"></div><div class="warns" id="warns"></div>';
+  }
+
+  function renderBar() {
+    var el = document.getElementById("bar");
+    if (!el) return;
+    if (isLive()) {
+      el.innerHTML = '<span class="title">' + esc(A.title) + '</span>'
+        + (dirty ? '<span class="dirty">● edited, press 💾 Save in “Your review” to keep it</span>'
+                 : '<span class="clean">same as loaded</span>')
+        + '<button class="btn" id="reset"' + (dirty ? "" : " disabled") + '>Undo flow changes</button>';
+      return;
+    }
+    el.innerHTML = '<span class="title">' + esc(A.title) + '</span>'
+      + (dirty ? '<span class="dirty">● unsaved changes</span>' : '<span class="clean">saved</span>')
+      + '<button class="btn" id="reset"' + (dirty ? "" : " disabled") + '>Undo all changes</button>'
+      + '<button class="btn primary" id="save"' + (A.can_save ? "" : " disabled title=\"Enter your name in the sidebar to save\"") + '>💾 Save flow</button>';
+  }
+
+  function sequence() {
+    return S.flow.map(function (s) { return s.actions.join("+") || "∅"; }).join(" > ");
+  }
+  function warnings() {
+    var w = [], ids = {};
+    S.flow.forEach(function (s, r) {
+      if (!s.actions.length) w.push("Step " + (r + 1) + " has no actions.");
+      s.actions.forEach(function (c) {
+        if (!A.codebook[c]) w.push("Step " + (r + 1) + ": " + c + " is not in the codebook.");
+        else if (mismatch(c, s.actor)) w.push("Step " + (r + 1) + ": " + c + " on a " + s.actor + " step.");
+      });
+      if (s.comment_id) {
+        if (ids[s.comment_id]) w.push("Comment " + s.comment_id + " is used by more than one step.");
+        ids[s.comment_id] = 1;
+      }
+    });
+    if (!showDisc()) return w;
+    if (!S.discovery_comment_id) w.push("No discovery comment set.");
+    else if (!ids[String(S.discovery_comment_id)]) w.push("Discovery comment " + S.discovery_comment_id + " is not a step in the flow.");
+    return w;
+  }
+  function renderSeq() {
+    var s = document.getElementById("seq"), w = document.getElementById("warns");
+    if (s) s.textContent = sequence();
+    if (w) w.innerHTML = warnings().map(function (x) { return "<div>" + esc(x) + "</div>"; }).join("");
+  }
+
+  function filterPalette() {
+    var q = query.trim().toLowerCase();
+    document.querySelectorAll(".palette .pal").forEach(function (el) {
+      var code = el.getAttribute("data-code");
+      var hit = !q || code.toLowerCase().indexOf(q) >= 0 || A.codebook[code].meaning.toLowerCase().indexOf(q) >= 0;
+      el.style.display = hit ? "" : "none";
+    });
+  }
+
+  function render() {
+    if (active >= S.flow.length) active = Math.max(0, S.flow.length - 1);
+    document.getElementById("app").innerHTML =
+      '<div class="bar" id="bar"></div><div class="layout">'
+      + '<div class="palette" id="palette">' + paletteHtml() + '</div>'
+      + '<div><div class="steps" id="steps">' + stepsHtml() + '</div>' + unusedHtml()
+      + (A.show_fields === false ? '<div class="seq" id="seq"></div><div class="warns" id="warns"></div>' : fieldsHtml())
+      + '</div></div>';
+    renderBar(); renderSeq(); filterPalette(); setHeight();
+  }
+
+  // ---- edits
+  function addAction(row, code, at) {
+    var acts = S.flow[row].actions;
+    if (at == null || at > acts.length) at = acts.length;
+    acts.splice(at, 0, code);
+  }
+  function newStep(at, fields) {
+    var st = Object.assign({ comment_id: "", actor: "reviewer", actions: [] }, fields || {});
+    if (at == null) at = S.flow.length;
+    S.flow.splice(at, 0, st);
+    return at;
+  }
+  function moveStep(from, to) {
+    if (to === from || to === from + 1) return;
+    var st = S.flow.splice(from, 1)[0];
+    S.flow.splice(to > from ? to - 1 : to, 0, st);
+    if (active === from) active = to > from ? to - 1 : to;
+  }
+  function actorOfComment(c) {
+    if (/\[bot\]$/i.test(c.author || "") || c.role === "bot") return "bot";
+    return c.role === "pr_author" ? "pr_author" : "reviewer";
+  }
+  function insertPosFor(c) {   // keep steps in time order when adding a comment
+    for (var i = 0; i < S.flow.length; i++) {
+      var o = commentById(S.flow[i].comment_id);
+      if (o && (o.created_at || "") > (c.created_at || "")) return i;
+    }
+    return S.flow.length;
+  }
+  function commit() { dirty = true; render(); emit(); }
+
+  // ---- click / change handlers (delegated)
+  document.addEventListener("click", function (e) {
+    var t = e.target, v;
+    if ((v = t.getAttribute("data-del")) != null) {
+      var p = v.split(":"); S.flow[+p[0]].actions.splice(+p[1], 1); commit(); return;
+    }
+    if (t.classList.contains("pal")) {
+      if (!S.flow.length) newStep(null, { actor: actorFor(t.getAttribute("data-code")) });
+      addAction(active, t.getAttribute("data-code")); commit(); return;
+    }
+    if ((v = t.getAttribute("data-rm")) != null) {
+      var st = S.flow[+v];
+      if (st.actions.length && !confirm("Delete step " + (+v + 1) + " and its actions?")) return;
+      S.flow.splice(+v, 1); commit(); return;
+    }
+    if ((v = t.getAttribute("data-up")) != null) { moveStep(+v, +v - 1); commit(); return; }
+    if ((v = t.getAttribute("data-down")) != null) { moveStep(+v, +v + 2); commit(); return; }
+    if ((v = t.getAttribute("data-addc")) != null) {
+      var c = commentById(v), at = insertPosFor(c);
+      active = newStep(at, { comment_id: c.id, actor: actorOfComment(c) }); commit(); return;
+    }
+    if ((v = t.getAttribute("data-open")) != null) { open[v] = !open[v]; t.classList.toggle("open"); setHeight(); return; }
+    if (t.id === "addstep") { active = newStep(); commit(); return; }
+    if (t.id === "reset") { S = clone(isLive() ? initial : A.state); dirty = false; render(); emit(); return; }
+    if (t.id === "save") { save(); return; }
+    var stepEl = t.closest && t.closest(".step");
+    if (stepEl && !t.closest("select,button,input,a")) {
+      var r = +stepEl.getAttribute("data-step");
+      if (r !== active) {
+        active = r;
+        document.querySelectorAll(".step").forEach(function (el) {
+          el.classList.toggle("active", +el.getAttribute("data-step") === active);
+        });
+      }
+    }
+  });
+  document.addEventListener("change", function (e) {
+    var t = e.target, v;
+    if ((v = t.getAttribute("data-actor")) != null) { S.flow[+v].actor = t.value; commit(); return; }
+    if ((v = t.getAttribute("data-cid")) != null) {
+      var old = S.flow[+v].comment_id;
+      S.flow[+v].comment_id = t.value;
+      var nc = commentById(t.value);
+      if (isLive() && nc) S.flow[+v].actor = actorOfComment(nc);
+      if (old && String(old) === String(S.discovery_comment_id)) S.discovery_comment_id = t.value;
+      commit(); return;
+    }
+    if ((v = t.getAttribute("data-disc")) != null) { S.discovery_comment_id = S.flow[+v].comment_id; commit(); return; }
+    if ((v = t.getAttribute("data-note")) != null) { S.flow[+v].note = t.value; emit(); return; }
+    if (t.id === "cm") { S.change_made = t.value; markDirty(); }
+  });
+  document.addEventListener("input", function (e) {
+    var t = e.target;
+    if (t.id === "q") { query = t.value; filterPalette(); }
+    else if (t.id === "note") { S.note = t.value; markDirty(); }
+    else if (t.id === "l1") { S.l1_tentative = t.value; markDirty(); }
+  });
+  document.addEventListener("keydown", function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); if (A && A.can_save) save(); }
+  });
+
+  // ---- drag & drop
+  function clearMarks() {
+    document.querySelectorAll(".ins").forEach(function (n) { n.remove(); });
+    document.querySelectorAll(".over,.drop-before,.drop-after").forEach(function (n) {
+      n.classList.remove("over", "drop-before", "drop-after");
+    });
+    var p = document.getElementById("palette"); if (p) p.classList.remove("trash");
+  }
+  function chipIndex(box, x, y) {   // insertion index inside a wrapping chip row
+    var chips = box.querySelectorAll(".chip");
+    for (var i = 0; i < chips.length; i++) {
+      var r = chips[i].getBoundingClientRect();
+      if (y < r.top) return i;
+      if (y <= r.bottom && x < r.left + r.width / 2) return i;
+    }
+    return chips.length;
+  }
+  document.addEventListener("dragstart", function (e) {
+    var t = e.target;
+    if (t.classList && t.classList.contains("pal")) drag = { kind: "palette", code: t.getAttribute("data-code") };
+    else if (t.getAttribute && t.getAttribute("data-handle") != null) {
+      drag = { kind: "row", row: +t.getAttribute("data-handle") };
+      var stepEl = t.closest(".step");
+      if (stepEl && e.dataTransfer.setDragImage) e.dataTransfer.setDragImage(stepEl, 10, 10);
+    } else if (t.classList && t.classList.contains("chip") && t.getAttribute("data-row") != null) {
+      drag = { kind: "chip", row: +t.getAttribute("data-row"), i: +t.getAttribute("data-i") };
+      setTimeout(function () { t.classList.add("dragging"); }, 0);
+    } else return;
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", "flow");
+  });
+  document.addEventListener("dragend", function () { drag = null; clearMarks(); render(); });
+  document.addEventListener("dragover", function (e) {
+    if (!drag) return;
+    clearMarks();
+    var t = e.target;
+    if (drag.kind === "row") {
+      var st = t.closest && t.closest(".step");
+      if (!st) return;
+      e.preventDefault();
+      var r = st.getBoundingClientRect();
+      st.classList.add(e.clientY < r.top + r.height / 2 ? "drop-before" : "drop-after");
+      return;
+    }
+    if (drag.kind === "chip" && t.closest && t.closest("#palette")) {
+      e.preventDefault(); document.getElementById("palette").classList.add("trash"); return;
+    }
+    var ns = t.closest && t.closest("#newstep");
+    if (ns) { e.preventDefault(); ns.classList.add("over"); return; }
+    var stepEl = t.closest && t.closest(".step");
+    if (!stepEl) return;
+    e.preventDefault();
+    var box = stepEl.querySelector(".chips");
+    box.classList.add("over");
+    var idx = chipIndex(box, e.clientX, e.clientY);
+    var chips = box.querySelectorAll(".chip");
+    var mark = document.createElement("span"); mark.className = "ins";
+    if (idx < chips.length) box.insertBefore(mark, chips[idx]); else box.appendChild(mark);
+  });
+  document.addEventListener("drop", function (e) {
+    if (!drag) return;
+    e.preventDefault();
+    var t = e.target, d = drag;
+    drag = null;
+    if (d.kind === "row") {
+      var st = t.closest && t.closest(".step");
+      if (st) {
+        var r = st.getBoundingClientRect(), to = +st.getAttribute("data-step");
+        moveStep(d.row, e.clientY < r.top + r.height / 2 ? to : to + 1);
+        commit();
+      }
+      clearMarks(); return;
+    }
+    var code = d.kind === "palette" ? d.code : S.flow[d.row].actions[d.i];
+    if (d.kind === "chip" && t.closest && t.closest("#palette")) {
+      S.flow[d.row].actions.splice(d.i, 1); clearMarks(); commit(); return;
+    }
+    if (t.closest && t.closest("#newstep")) {
+      if (d.kind === "chip") S.flow[d.row].actions.splice(d.i, 1);
+      active = newStep(null, { actor: actorFor(code), actions: [code] });
+      clearMarks(); commit(); return;
+    }
+    var stepEl = t.closest && t.closest(".step");
+    if (!stepEl) { clearMarks(); return; }
+    var row = +stepEl.getAttribute("data-step");
+    clearMarks();
+    var idx = chipIndex(stepEl.querySelector(".chips"), e.clientX, e.clientY);
+    if (d.kind === "chip") {
+      S.flow[d.row].actions.splice(d.i, 1);
+      if (d.row === row && d.i < idx) idx--;
+    }
+    addAction(row, code, idx);
+    active = row;
+    commit();
+  });
+
+  // ---- save
+  function save() {
+    if (!A.can_save) return;
+    setValue({
+      nonce: Date.now() + ":" + Math.random(),
+      thread_id: A.thread_id,
+      base_version: A.version,
+      data: {
+        flow: S.flow.map(function (s, i) {
+          return { step: i + 1, comment_id: String(s.comment_id || ""), actor: s.actor, actions: s.actions.slice() };
+        }),
+        discovery_comment_id: String(S.discovery_comment_id || ""),
+        note: S.note || "",
+        l1_tentative: S.l1_tentative || "",
+        change_made: S.change_made || ""
+      }
+    });
+    var b = document.getElementById("save"); if (b) { b.disabled = true; b.textContent = "Saving…"; }
+  }
+
+  // ---- Streamlit render event
+  window.addEventListener("message", function (e) {
+    var d = e.data;
+    if (!d || d.type !== "streamlit:render") return;
+    A = d.args;
+    var th = d.theme || {};
+    document.body.classList.toggle("dark", th.base === "dark");
+    if (th.primaryColor) document.documentElement.style.setProperty("--primary", th.primaryColor);
+    if (th.backgroundColor) document.documentElement.style.setProperty("--bg", th.backgroundColor);
+    if (th.secondaryBackgroundColor) document.documentElement.style.setProperty("--card", th.secondaryBackgroundColor);
+    if (th.textColor) document.documentElement.style.setProperty("--fg", th.textColor);
+    var sig = JSON.stringify(Object.keys(A.codebook));
+    if (A.version !== loaded) {
+      S = clone(A.state); initial = clone(A.initial || A.state); loaded = A.version; active = 0; open = {};
+      dirty = isLive() && JSON.stringify(S.flow) !== JSON.stringify(initial.flow);
+    } else if (isLive() && sig === cbSig) { setHeight(); return; }  // keep focus / scroll on reruns
+    cbSig = sig;
+    render();
+  });
+  new ResizeObserver(setHeight).observe(document.body);
+  send("streamlit:componentReady", { apiVersion: 1 });
+})();
+</script>
+</body>
+</html>
